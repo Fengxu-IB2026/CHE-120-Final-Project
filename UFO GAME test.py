@@ -20,8 +20,8 @@ coins = []
 shooting_stars = []
 
 
-def tap(x, y):
-    """Start, flap, or retry when the player clicks."""
+def tap(x=None, y=None):
+    """Start, boost, or retry using the mouse or keyboard."""
     global vertical_speed, started, game_over, score
 
     if game_over:
@@ -35,10 +35,10 @@ def tap(x, y):
         game_over = False
         started = False
 
-    # Give the UFO the same upward boost on each click.
+    # Give the UFO the same upward boost for each input.
     vertical_speed = 5.5
 
-    # Start the timer loop only on the first click of a run.
+    # Start the timer loop only on the first input of a run.
     if not started:
         started = True
         move()
@@ -71,7 +71,7 @@ def draw_space_background():
 
 def draw(alive):
     """Draw the play area, objects, and on-screen text."""
-    # Erase the previous frame so moving objects leave no trails.
+    # Erase the previous frame before drawing objects in their new positions.
     clear()
 
     # Mark the top and bottom of the play area.
@@ -143,13 +143,25 @@ def draw(alive):
     score_text = "Score: " + str(score) + "    Best: " + str(high_score)
     write(score_text, align="center", font=("Arial", 16, "bold"))
 
-    goto(0, 60)
+    # Show instructions before the first run or after a crash.
     if not started:
-        write("Click to start", align="center", font=("Arial", 18, "bold"))
+        goto(0, 90)
+        write("UFO GAME", align="center", font=("Arial", 26, "bold"))
+        goto(0, 55)
+        write("Click, Space, or Up Arrow to start and fly",
+              align="center", font=("Arial", 13, "normal"))
+        goto(0, 28)
+        write("Dodge meteors and shooting stars",
+              align="center", font=("Arial", 12, "normal"))
+        goto(0, 4)
+        write("Pass an obstacle: +1    Collect a coin: +5",
+              align="center", font=("Arial", 12, "normal"))
     elif not alive:
+        goto(0, 60)
         write("Game over", align="center", font=("Arial", 24, "bold"))
         goto(0, 30)
-        write("Click to retry", align="center", font=("Arial", 14, "normal"))
+        write("Click, Space, or Up Arrow to retry",
+              align="center", font=("Arial", 14, "normal"))
 
     # Show the completed frame once everything has been drawn.
     update()
@@ -185,7 +197,7 @@ def move():
             score += 1
             high_score = max(high_score, score)
 
-    # Shooting stars get faster and more frequent every 50 points.
+    # Shooting stars get faster and more frequent as the score rises.
     level = score // 50
     star_speed = ball_speed * 1.8 + level * 0.5
     star_spawn_range = max(50, 160 - level * 20)
@@ -255,8 +267,14 @@ hideturtle()
 penup()
 tracer(False)
 
-# Show the starting screen and wait for the first click.
 draw_space_background()
+
+# Use the same function for clicks, Space, and Up Arrow.
 onscreenclick(tap)
+onkey(tap, "space")
+onkey(tap, "Up")
+listen()
+
+# Show the start screen and wait for the player's first input.
 draw(True)
 done()
