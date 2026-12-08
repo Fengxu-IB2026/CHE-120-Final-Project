@@ -14,7 +14,8 @@ started = False
 paused = False
 game_over = False
 score = 0
-shield_charge = 0
+energy = 10
+shield_active = False
 high_score = 0
 
 # Meteors store their position and diameter. Drones and mines store
@@ -32,7 +33,7 @@ star_warning_y = 0
 def tap(x=None, y=None):
     """Start, boost, or retry using the mouse or keyboard."""
     global vertical_speed, started, game_over, score
-    global star_warning_frames, shield_charge
+    global star_warning_frames, energy, shield_active
 
     if paused:
         return
@@ -46,7 +47,8 @@ def tap(x=None, y=None):
         shooting_stars.clear()
         special_obstacles.clear()
         score = 0
-        shield_charge = 0
+        energy = 10
+        shield_active = False
         star_warning_frames = 0
         game_over = False
         started = False
@@ -57,6 +59,15 @@ def tap(x=None, y=None):
     if not started:
         started = True
         move()
+
+
+def activate_shield():
+    """Spend three energy to arm a shield during an active run."""
+    global energy, shield_active
+
+    if started and not paused and not game_over and not shield_active and energy >= 3:
+        energy -= 3
+        shield_active = True
 
 
 def inside(point):
@@ -99,8 +110,8 @@ def draw(alive):
 
     penup()
 
-    # Draw a blue ring behind the UFO when its shield is ready.
-    if alive and shield_charge == 3:
+    # Draw a blue ring behind the UFO when its shield is active.
+    if alive and shield_active:
         goto(bird.x, bird.y - 14)
         setheading(0)
         pencolor("#6ee7ff")
@@ -207,18 +218,26 @@ def draw(alive):
         goto(186, star_warning_y)
         dot(14, "#ff681f")
 
-    # Display the scores and the shield charge outside the play area.
+    # Display the scores, energy, and shield status outside the play area.
     pencolor("white")
     goto(0, 215)
     score_text = "Score: " + str(score) + "    Best: " + str(high_score)
     write(score_text, align="center", font=("Arial", 16, "bold"))
 
-    goto(0, -235)
-    write(
-        "Shield: " + str(shield_charge) + "/3",
-        align="center",
-        font=("Arial", 12, "bold"),
-    )
+    goto(-185, -225)
+    pencolor("#ffd448")
+    write("Energy: " + str(energy), align="left", font=("Arial", 12, "bold"))
+
+    goto(185, -225)
+    pencolor("#6ee7ff" if shield_active else "lightgray")
+    shield_text = "Shield: ACTIVE" if shield_active else "Shield: OFF"
+    write(shield_text, align="right", font=("Arial", 12, "bold"))
+
+    goto(0, -242)
+    pencolor("lightgray")
+    write("Press E to activate shield (3 energy)",
+          align="center", font=("Arial", 10, "normal"))
+    pencolor("white")
 
     # Show the message for the current game state.
     if not started:
@@ -234,14 +253,14 @@ def draw(alive):
 
         goto(0, 71)
         write(
-            "Pass an obstacle for +1 or collect a coin for +5",
+            "Pass an obstacle for +1. Coins give +5 and 1 energy",
             align="center",
             font=("Arial", 11, "normal"),
         )
 
         goto(0, 53)
         write(
-            "Collect 3 coins to shield yourself from one hit",
+            "Press E to spend 3 energy on a one-hit shield",
             align="center",
             font=("Arial", 11, "normal"),
         )
@@ -305,7 +324,7 @@ def toggle_pause():
 def move():
     """Update movement, scoring, and collisions for one frame."""
     global vertical_speed, score, game_over, high_score
-    global star_warning_frames, star_warning_y, shield_charge
+    global star_warning_frames, star_warning_y, energy, shield_active
 
     if paused:
         # Keep the timer running while freezing the game state.
@@ -352,8 +371,8 @@ def move():
         closest_point = vector(closest_x, star.y)
         if abs(closest_point - bird) < 15:
             # Use up the shield and remove the star that hit it.
-            if shield_charge == 3:
-                shield_charge = 0
+            if shield_active:
+                shield_active = False
                 shooting_stars.remove(star)
                 continue
 
@@ -412,8 +431,8 @@ def move():
             position.x -= ball_speed * 0.55
 
         if abs(position - bird) < 15:
-            if shield_charge == 3:
-                shield_charge = 0
+            if shield_active:
+                shield_active = False
                 special_obstacles.remove(hazard)
                 continue
 
@@ -428,14 +447,14 @@ def move():
         if not inside(position):
             special_obstacles.remove(hazard)
 
-    # Coins award five points and charge the shield up to three slots.
+    # Coins award five points and restore one energy.
     for coin in coins[:]:
         coin.x -= ball_speed
 
         if abs(coin - bird) < 17:
             coins.remove(coin)
             score += 5
-            shield_charge = min(3, shield_charge + 1)
+            energy += 1
         elif not inside(coin):
             coins.remove(coin)
 
@@ -446,8 +465,8 @@ def move():
 
         # Collision distance is the sum of the two hitbox radii.
         if abs(ball - bird) < 5 + diameter / 2:
-            if shield_charge == 3:
-                shield_charge = 0
+            if shield_active:
+                shield_active = False
                 balls.remove(meteor)
                 continue
 
@@ -471,6 +490,7 @@ onscreenclick(tap)
 onkey(tap, "space")
 onkey(tap, "Up")
 onkey(toggle_pause, "Escape")
+onkey(activate_shield, "e")
 listen()
 
 # Show the start screen and wait for input.
