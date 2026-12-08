@@ -13,16 +13,42 @@ started = False
 game_over = False
 score = 0
 high_score = 0
+energy = 10
+shield_active = False
 
 # Store the positions of objects currently in play.
 balls = []
 coins = []
 shooting_stars = []
 
+def add_score(points):
+    """Increase the current score and update the high score."""
+    global score, high_score
+    score += points
+    high_score = max(high_score, score)
+
+def add_energy(amount):
+    global energy
+    energy += amount
+
+def spend_energy(spent_amount):
+    global energy
+    if energy >= spent_amount:
+        energy = energy - spent_amount
+        return True
+    if energy < spent_amount:
+        return False
+
+def activate_shield():
+    global shield_active
+    if started:
+        if not game_over:
+            if not shield_active and spend_energy(3) == True:
+                    shield_active = True
 
 def tap(x=None, y=None):
     """Start, boost, or retry using the mouse or keyboard."""
-    global vertical_speed, started, game_over, score
+    global vertical_speed, started, game_over, score, energy, shield_active
 
     if game_over:
         # Clear the old run while keeping the session's high score.
@@ -32,8 +58,10 @@ def tap(x=None, y=None):
         coins.clear()
         shooting_stars.clear()
         score = 0
+        energy = 10
         game_over = False
         started = False
+        shield_active = 0
 
     # Give the UFO the same upward boost for each input.
     vertical_speed = 5.5
@@ -85,6 +113,17 @@ def draw(alive):
         goto(200, y)
 
     penup()
+
+    # Draw a protective ring around the UFO.
+    if shield_active and alive:
+        penup()
+        goto(bird.x, bird.y - 16)
+        setheading(0)
+        pencolor("#6ee7ff")
+        pensize(2)
+        pendown()
+        circle(16)
+        penup()
 
     # Turn the cockpit red when the run ends.
     goto(bird.x, bird.y + 4)
@@ -143,6 +182,40 @@ def draw(alive):
     score_text = "Score: " + str(score) + "    Best: " + str(high_score)
     write(score_text, align="center", font=("Arial", 16, "bold"))
 
+    # Display the current energy.
+    pencolor("#ffd448")
+    goto(-185, -225)
+    write(
+        "Energy: " + str(energy),
+        align="left",
+        font=("Arial", 12, "bold")
+    )
+
+    # Display the current shield status.
+    goto(185, -225)
+
+    if shield_active:
+        pencolor("#6ee7ff")
+        shield_text = "Shield: ACTIVE"
+    else:
+        pencolor("lightgray")
+        shield_text = "Shield: OFF"
+
+    write(
+        shield_text,
+        align="right",
+        font=("Arial", 12, "bold")
+    )
+
+    # Display the shield activation instruction.
+    pencolor("lightgray")
+    goto(0, -242)
+    write(
+        "Press E to activate shield (3 Energy)",
+        align="center",
+        font=("Arial", 10, "normal")
+    )
+
     # Show instructions before the first run or after a crash.
     if not started:
         goto(0, 90)
@@ -156,6 +229,18 @@ def draw(alive):
         goto(0, 4)
         write("Pass an obstacle: +1    Collect a coin: +5",
               align="center", font=("Arial", 12, "normal"))
+        goto(0, -20)
+        write(
+            "Collect a coin to gain 1 Energy",
+            align="center",
+            font=("Arial", 11, "normal")
+        )
+        goto(0, -44)
+        write(
+            "Press E to activate a shield (3 Energy)",
+            align="center",
+            font=("Arial", 11, "normal")
+        )
     elif not alive:
         goto(0, 60)
         write("Game over", align="center", font=("Arial", 24, "bold"))
@@ -179,7 +264,7 @@ def spawn_spot_is_clear(position):
 
 def move():
     """Update movement, scoring, and collisions for one frame."""
-    global vertical_speed, score, game_over, high_score
+    global vertical_speed, score, game_over, high_score, shield_active
 
     # Move the UFO using its current speed, then apply gravity.
     bird.y += vertical_speed
@@ -194,8 +279,7 @@ def move():
 
         # Award one point when the meteor crosses behind the UFO.
         if previous_x > bird.x - 15 >= ball.x:
-            score += 1
-            high_score = max(high_score, score)
+            add_score(1)
 
     # Shooting stars get faster and more frequent as the score rises.
     level = score // 50
@@ -213,8 +297,7 @@ def move():
         star.x -= star_speed
 
         if previous_x > bird.x - 15 >= star.x:
-            score += 1
-            high_score = max(high_score, score)
+            add_score(1)
 
         if not inside(star):
             shooting_stars.remove(star)
@@ -236,8 +319,8 @@ def move():
 
         if abs(coin - bird) < 17:
             coins.remove(coin)
-            score += 5
-            high_score = max(high_score, score)
+            add_score(5)
+            add_energy(1)
         elif not inside(coin):
             coins.remove(coin)
 
@@ -251,11 +334,21 @@ def move():
         draw(False)
         return
 
-    for obstacle in balls + shooting_stars:
-        if abs(obstacle - bird) < 15:
-            game_over = True
-            draw(False)
-            return
+    # Check for collisions with meteors and shooting stars.
+    for obstacle_list in (balls, shooting_stars):
+        for obstacle in obstacle_list[:]:
+            if abs(obstacle - bird) < 15:
+
+                # Consume the shield and remove the obstacle.
+                if shield_active:
+                    shield_active = False
+                    obstacle_list.remove(obstacle)
+
+                # End the game if no shield is available.
+                else:
+                    game_over = True
+                    draw(False)
+                    return
 
     # Draw the frame and schedule another update.
     draw(True)
@@ -273,6 +366,7 @@ draw_space_background()
 onscreenclick(tap)
 onkey(tap, "space")
 onkey(tap, "Up")
+onkey(activate_shield, "e")
 listen()
 
 # Show the start screen and wait for the player's first input.
